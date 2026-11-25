@@ -22,11 +22,14 @@ public class UsersController {
     @Autowired
     private UserService userService;
 
-    // ---------------- PUBLIC ----------------
+    // =========================================================================
+    // PUBLIC ENDPOINTS (No Auth Required)
+    // =========================================================================
 
+    /** Public signup. Always creates a STUDENT. */
     @PostMapping("/auth/register")
     public ResponseEntity<UserDTO> register(@RequestBody UserDTO userDTO) {
-        userDTO.setRole(Roles.STUDENT);              // ✅ public signup = STUDENT only
+        userDTO.setRole(Roles.STUDENT);
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(userDTO));
     }
 
@@ -41,16 +44,20 @@ public class UsersController {
         }
     }
 
-    // ---------------- PROTECTED ----------------
+    // =========================================================================
+    // ADMIN / STAFF ENDPOINTS (Requires Permissions)
+    // =========================================================================
 
+    /** READ: List all users. */
     @GetMapping("/list-All")
     @PreAuthorize("hasAuthority('USER_READ')")
     public ResponseEntity<List<UserDTO>> getAllUsers() {
         return ResponseEntity.ok(userService.list());
     }
 
+    /** READ: Get a specific user. (Allows users to view their own profile too). */
     @GetMapping("/get-user/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','DIRECTOR') or #id == authentication.principal.id")
+    @PreAuthorize("hasAuthority('USER_READ') or #id == authentication.principal.id")
     public ResponseEntity<?> getUserById(@PathVariable Long id) {
         Optional<UserDTO> userDTO = userService.findById(id);
         return userDTO.<ResponseEntity<?>>map(ResponseEntity::ok)
@@ -58,6 +65,20 @@ public class UsersController {
                         .body(Collections.singletonMap("error", "User not found")));
     }
 
+    /** CREATE: Admin-only user creation (can assign any role). */
+    @PostMapping("/admin/users")
+    @PreAuthorize("hasAuthority('USER_CREATE') or hasRole('ADMIN')")
+    public ResponseEntity<?> createUser(@RequestBody UserDTO userDTO) {
+        try {
+            // Unlike /auth/register, this respects the role sent in the payload.
+            return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(userDTO));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest()
+                    .body(Collections.singletonMap("error", e.getMessage()));
+        }
+    }
+
+    /** UPDATE: Edit user details (name, email, password). */
     @PutMapping("/update-user/{id}")
     @PreAuthorize("hasAuthority('USER_UPDATE')")
     public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody UserDTO userDTO) {
@@ -69,7 +90,7 @@ public class UsersController {
         }
     }
 
-    // ✅ NEW: admin-only role assignment
+    /** UPDATE: Change a user's role. */
     @PutMapping("/admin/users/{id}/role")
     @PreAuthorize("hasAuthority('ROLE_MANAGE')")
     public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, String> body) {
@@ -84,4 +105,6 @@ public class UsersController {
                     .body(Collections.singletonMap("error", "User not found"));
         }
     }
+
+
 }

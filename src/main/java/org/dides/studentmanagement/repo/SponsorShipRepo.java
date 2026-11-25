@@ -19,5 +19,5 @@ public interface SponsorShipRepo extends JpaRepository<AdmissionSponsor, Long> {
 
     List<AdmissionSponsor> findByApplicantNameContainingIgnoreCase(String applicantName);
 
-    List<AdmissionSponsor> findByAgreeTermsOfDides(boolean agreeTermsOfDides);
+
 }

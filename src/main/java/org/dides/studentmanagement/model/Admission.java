@@ -1,10 +1,7 @@
 package org.dides.studentmanagement.model;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 import org.dides.studentmanagement.enums.AdmissionStatus;
 
 import java.time.LocalDateTime;
@@ -26,26 +23,27 @@ public class Admission {
     @Column(unique = true, nullable = false)
     private String applicationNumber;
 
-    // Step 1: Personal Information
     @OneToOne(cascade = CascadeType.ALL)
     @JoinColumn(name = "personal_info_id")
     private AdmissionPersonInfo personalInfo;
 
-    // Step 2: Next of Kin
     @OneToOne(cascade = CascadeType.ALL)
     @JoinColumn(name = "next_of_kin_id")
     private AdmissionNextOfKin nextOfKin;
 
-    // Step 3: Education Background
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "admission")
     private List<AdmissionEdu> educationBackgrounds = new ArrayList<>();
 
-    // Step 4: Sponsor Information
     @OneToOne(cascade = CascadeType.ALL)
     @JoinColumn(name = "sponsor_id")
     private AdmissionSponsor sponsor;
 
-    // Step 5: Course Selection (CHANGED - Now using AdmissionSelectedCourse)
+    @Column(nullable = false)
+    private boolean hasSponsor = false;
+
+    @Column(nullable = false)
+    private boolean agreeTermsOfDides = false;
+
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "admission")
     private List<AdmissionSelectedCourse> selectedCourses = new ArrayList<>();
 
@@ -55,6 +53,20 @@ public class Admission {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime submittedAt;
+
+    // ✅ NEW: decision metadata
+    private LocalDateTime decisionAt;
+
+    private String decisionBy;        // email of the staff member who approved/rejected
+
+    @Column(length = 1000)
+    private String decisionReason;    // feedback to applicant (required on REJECTED)
+
+    // ✅ NEW: applicant confirmation
+    private LocalDateTime confirmedAt;
+
+    @Column(unique = true)
+    private String confirmationCode;  // shown to applicant on approval; needed to confirm
 
     private String currentStep = "personal_info";
 
@@ -73,4 +85,3 @@ public class Admission {
         updatedAt = LocalDateTime.now();
     }
 }
-

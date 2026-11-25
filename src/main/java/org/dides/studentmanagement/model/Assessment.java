@@ -1,0 +1,23 @@
+package org.dides.studentmanagement.model;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "assessments")
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor
+public class Assessment {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne
+    @JoinColumn(name = "subject_id", nullable = false)
+    private Subject subject;
+
+    private String name;         // "Midterm Exam"
+    private String type;         // "EXAM", "TEST", "ASSIGNMENT"
+    private double maxScore;     // 100
+    private double weight;       // 0.30 = 30%
+    private LocalDate dateGiven;
+}
