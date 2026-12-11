@@ -45,8 +45,8 @@ public class AcademicController {
             return ResponseEntity.ok(List.of());
         }
         StudentProfile student = opt.get();
-        return ResponseEntity.ok(subjectRepo.findByCourseCourseIdAndYearOfStudyAndSemester(
-                student.getCourse().getCourseId(),
+        return ResponseEntity.ok(subjectRepo.findForStudentCourse(
+                student.getCourse().getId(),
                 student.getCurrentYear(),
                 student.getCurrentSemester()));
     }

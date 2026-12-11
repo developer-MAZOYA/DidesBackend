@@ -17,7 +17,6 @@ public class UserPrincipal implements UserDetails {
         this.user = user;
     }
 
-    // ✅ expose the underlying entity + helpers for SpEL / controllers
     public Users getUser() { return user; }
     public Long getId()    { return user.getId(); }
     public Roles getRole() { return user.getRole(); }

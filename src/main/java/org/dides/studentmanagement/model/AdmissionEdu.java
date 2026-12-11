@@ -8,6 +8,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.dides.studentmanagement.enums.QualificationType;
 
+import java.util.UUID;
+
 @Entity
 @Table(name = "education_background")
 @Getter
@@ -18,10 +20,17 @@ public class AdmissionEdu {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long eduId;
+    private Long id;
 
+    @Column(unique = true,nullable = false)
+    private String uuid;
+    @PrePersist
+    protected void onCreate() {
+        if (uuid == null || uuid.isBlank()) {
+            uuid = UUID.randomUUID().toString();
+        }
+    }
     @Column(nullable = false)
-
     @Enumerated(EnumType.STRING)
     private QualificationType qualificationType; // CPEE, CSEE, ACSEE, OTHER
 

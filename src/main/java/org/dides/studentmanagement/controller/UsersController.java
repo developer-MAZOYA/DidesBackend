@@ -26,11 +26,16 @@ public class UsersController {
     // PUBLIC ENDPOINTS (No Auth Required)
     // =========================================================================
 
-    /** Public signup. Always creates a STUDENT. */
     @PostMapping("/auth/register")
-    public ResponseEntity<UserDTO> register(@RequestBody UserDTO userDTO) {
-        userDTO.setRole(Roles.STUDENT);
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(userDTO));
+    public ResponseEntity<?> register(@RequestBody UserDTO userDTO) {
+        try {
+            userDTO.setRole(Roles.STUDENT);
+            return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(userDTO));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Collections.singletonMap("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Collections.singletonMap("error", e.getMessage()));
+        }
     }
 
     @PostMapping("/auth/login")

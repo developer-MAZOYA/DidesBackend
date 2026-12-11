@@ -38,7 +38,8 @@ public class AdmissionCoursesController {
             AdmissionCourses createdCourse = coursesService.createCourse(course);
             return ResponseEntity.status(HttpStatus.CREATED).body(createdCourse);
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(null);
+            e.printStackTrace();
+            return ResponseEntity.badRequest().build();
         }
     }
 
@@ -51,7 +52,8 @@ public class AdmissionCoursesController {
             AdmissionCourses updatedCourse = coursesService.updateCourse(courseId, course);
             return ResponseEntity.ok(updatedCourse);
         } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
+            e.printStackTrace();
+            return ResponseEntity.badRequest().build();
         }
     }
 
@@ -62,7 +64,8 @@ public class AdmissionCoursesController {
             coursesService.deleteCourse(courseId);
             return ResponseEntity.noContent().build();
         } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
+            e.printStackTrace();
+            return ResponseEntity.badRequest().build();
         }
     }
 
@@ -99,23 +102,26 @@ public class AdmissionCoursesController {
     }
 
     // Toggle endpoints for checkboxes
+    @PreAuthorize("hasAuthority('COURSE_UPDATE')")
     @PatchMapping("course/{courseId}/toggle-active")
     public ResponseEntity<AdmissionCourses> toggleCourseStatus(@PathVariable Long courseId) {
         try {
             AdmissionCourses updatedCourse = coursesService.toggleCourseStatus(courseId);
             return ResponseEntity.ok(updatedCourse);
         } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
+            e.printStackTrace();
+            return ResponseEntity.badRequest().build();
         }
     }
-
+    @PreAuthorize("hasAuthority('COURSE_UPDATE')")
     @PatchMapping("course/{courseId}/toggle-free")
     public ResponseEntity<AdmissionCourses> toggleCourseFreeStatus(@PathVariable Long courseId) {
         try {
             AdmissionCourses updatedCourse = coursesService.toggleCourseFreeStatus(courseId);
             return ResponseEntity.ok(updatedCourse);
         } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
+            e.printStackTrace();
+            return ResponseEntity.badRequest().build();
         }
     }
 }

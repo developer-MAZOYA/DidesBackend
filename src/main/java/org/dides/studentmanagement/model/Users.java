@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.dides.studentmanagement.enums.Roles;
+import jakarta.persistence.PrePersist;
+import java.util.UUID;
 
 @Setter
 @AllArgsConstructor
@@ -20,7 +22,20 @@ public class Users {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
+    @Column(
+            name = "uuid",
+            nullable = false,
+            unique = true,
+            updatable = false,
+            length = 36
+    )
+    private String uuid;
+    @PrePersist
+    protected void onCreate() {
+        if (uuid == null || uuid.isBlank()) {
+            uuid = UUID.randomUUID().toString();
+        }
+    }
     private String firstname;
 
     private String lastname;
@@ -35,7 +50,6 @@ public class Users {
     @NotNull
     private String password;
 
-    // ✅ NEW: role column, defaults to STUDENT for backwards compatibility
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Roles role = Roles.STUDENT;

@@ -25,15 +25,15 @@ public class AdmissionServiceImpl implements AdmissionService {
     @Autowired private AdmissionRepository admissionRepository;
     @Autowired private CoursesRepo coursesRepository;
     @Autowired private AdmissionSelectedCourseRepository selectedCourseRepository;
-    @Autowired private UserRepo userRepo;                    // ✅ NEW
-    @Autowired private StudentProfileRepo studentProfileRepo; // ✅ NEW
-    @Autowired private BCryptPasswordEncoder passwordEncoder; // ✅ NEW
+    @Autowired private UserRepo userRepo;
+    @Autowired private StudentProfileRepo studentProfileRepo;
+    @Autowired private BCryptPasswordEncoder passwordEncoder;
 
     // ---------------- mapper ----------------
 
     private AdmissionResponse convertToResponse(Admission a) {
         AdmissionResponse r = new AdmissionResponse(
-                a.getAdmissionId(),
+                a.getId(),
                 a.getApplicationNumber(),
                 a.getPersonalInfo(),
                 a.getNextOfKin(),

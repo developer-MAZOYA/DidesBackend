@@ -13,11 +13,11 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 public class UserDTO {
-
+    private Long Id;
     private String firstname;
     private String lastname;
     private String email;
-    private String password;          // only used on write; never returned
-    private Roles role;               // ✅ NEW
-    private Set<String> permissions;  // ✅ NEW (populated on read)
+    private String password;
+    private Roles role;
+    private Set<String> permissions;
 }

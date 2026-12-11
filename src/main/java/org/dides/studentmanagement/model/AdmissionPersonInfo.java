@@ -10,6 +10,7 @@ import org.dides.studentmanagement.enums.MaritalStatus;
 import org.dides.studentmanagement.enums.Sex;
 
 import java.util.Date;
+import java.util.UUID;
 
 @Setter
 @AllArgsConstructor
@@ -22,7 +23,22 @@ public class AdmissionPersonInfo {
     @Id
     @GeneratedValue(strategy= GenerationType.IDENTITY)
     private Long id;
+    @Column(
+            name = "uuid",
+            nullable = false,
+            unique = true,
+            updatable = false,
+            length = 36
+    )
+    private String uuid;
 
+    @PrePersist
+    protected void onCreate() {
+        if (uuid == null || uuid.isBlank()) {
+            uuid = UUID.randomUUID().toString();
+        }
+    }
+    @Column(unique = true,nullable = false)
     private String firstname;
     private String lastname;
     private boolean disability;

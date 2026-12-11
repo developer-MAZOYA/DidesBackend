@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.UUID;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -52,11 +53,18 @@ public class UserService {
             d.setPermissions(u.getRole().getPermissions()
                     .stream().map(Enum::name).collect(Collectors.toSet()));
         }
+        d.setId(u.getId());
         return d; // no password
     }
 
     // ---------- register ----------
     public UserDTO register(UserDTO dto) {
+        if (dto.getEmail() == null || dto.getEmail().isBlank()) {
+            throw new IllegalArgumentException("Email is required");
+        }
+        if (userRepo.findByEmail(dto.getEmail()) != null) {
+            throw new IllegalStateException("Email already registered");
+        }
         Users user = new Users();
         user.setFirstname(dto.getFirstname());
         user.setLastname(dto.getLastname());
@@ -156,22 +164,21 @@ public class UserService {
         Users user = userRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        user.setFirstname(dto.getFirstname());
-        user.setLastname(dto.getLastname());
-        user.setEmail(dto.getEmail());
-
-        if (dto.getPassword() != null && !dto.getPassword().trim().isEmpty()) {
+        if (dto.getFirstname() != null) user.setFirstname(dto.getFirstname());
+        if (dto.getLastname() != null)  user.setLastname(dto.getLastname());
+        if (dto.getEmail() != null && !dto.getEmail().equals(user.getEmail())) {
+            if (userRepo.findByEmail(dto.getEmail()) != null) {
+                throw new IllegalStateException("Email already in use");
+            }
+            user.setEmail(dto.getEmail());
+        }
+        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
             user.setPassword(encoder.encode(dto.getPassword()));
         }
-        // ✅ allow role change here too (protected at controller level)
-        if (dto.getRole() != null) {
-            user.setRole(dto.getRole());
-        }
-
+        // Role changes are intentionally excluded. Use updateRole instead.
         return toDto(userRepo.save(user));
     }
 
-    // ✅ NEW: admin-only role update (keeps updateUser focused)
     public UserDTO updateRole(Long id, Roles role) {
         Users user = userRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));

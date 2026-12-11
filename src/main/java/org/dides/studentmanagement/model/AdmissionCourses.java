@@ -1,5 +1,7 @@
 package org.dides.studentmanagement.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -8,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.util.List;
+import java.util.UUID;
 
 
 @Getter
@@ -19,7 +22,21 @@ import java.util.List;
 public class AdmissionCourses {
         @Id
         @GeneratedValue(strategy = GenerationType.IDENTITY)
-        private Long courseId;
+        private Long id;
+    @Column(
+            name = "uuid",
+            nullable = false,
+            unique = true,
+            updatable = false,
+            length = 36
+    )
+        private String uuid;
+    @PrePersist
+    protected void onCreate() {
+        if (uuid == null || uuid.isBlank()) {
+            uuid = UUID.randomUUID().toString();
+        }
+    }
 
         private String courseName;
 
@@ -35,6 +52,7 @@ public class AdmissionCourses {
 
         private Boolean active = true;
 
+    @JsonIgnore
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Subject> subjects;
 }

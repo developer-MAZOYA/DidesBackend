@@ -55,7 +55,9 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/webjars/**",
                                 "/courses/CoursesAll",
-                                "/api/admissions/**"      // method-level security enforces rules
+                                "/api/admissions/**",
+                                "/api/assessments/**", "/api/subjects/**", "/courses/**",
+                        "/courses/**", "/api/subjects/course/**"// method-level security enforces rules
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

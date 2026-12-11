@@ -7,8 +7,7 @@ import java.util.List;
 
 public interface StudentProfileRepo extends JpaRepository<StudentProfile, Long> {
     Optional<StudentProfile> findByUserId(Long userId);
-    List<StudentProfile> findByCourseCourseId(Long courseId);
-   
+
     Optional<StudentProfile> findByRegistrationNumber(String regNo);
 
 }

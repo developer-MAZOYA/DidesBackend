@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.UUID;
+
 @Setter
 @Getter
 @AllArgsConstructor
@@ -15,8 +17,22 @@ public class AdmissionSponsor {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long sponsorId;
+    private Long id;
+    @Column(
+            name = "uuid",
+            nullable = false,
+            unique = true,
+            updatable = false,
+            length = 36
+    )
+    private String uuid;
 
+    @PrePersist
+    protected void onCreate() {
+        if (uuid == null || uuid.isBlank()) {
+            uuid = UUID.randomUUID().toString();
+        }
+    }
     private String sponsorType; // government, private, other
     private String sponsorFullName;
     private String sponsorPostalAddress;
