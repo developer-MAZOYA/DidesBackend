@@ -3,7 +3,7 @@ services:
     name: dides-mazoya-api
     runtime: docker
     plan: free
-    region: frankfurt
+    region: virginia
     branch: main
     healthCheckPath: /courses/CoursesAll
     envVars:
@@ -18,7 +18,7 @@ services:
       - key: JWT_EXPIRATION_MS
         value: "900000"
       - key: DIDES_INITIAL_ADMIN_PASSWORD
-        sync: false
+        generateValue: true
       - key: FRONTEND_URL
         value: https://dides-mazoya.onrender.com
       - key: SPRING_MAIL_HOST
