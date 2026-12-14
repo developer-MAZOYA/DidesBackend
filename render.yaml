@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: dides-mazoya-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /courses/CoursesAll
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRATION_MS
+        value: "900000"
+      - key: DIDES_INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        value: https://dides-mazoya.onrender.com
+      - key: SPRING_MAIL_HOST
+        value: smtp.gmail.com
+      - key: SPRING_MAIL_PORT
+        value: "587"
+      - key: SMTP_AUTH
+        value: "true"
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: SMTP_STARTTLS_REQUIRED
+        value: "true"
+      - key: SMTP_CONNECT_TIMEOUT_MS
+        value: "10000"
+      - key: SMTP_READ_TIMEOUT_MS
+        value: "10000"
+      - key: SMTP_WRITE_TIMEOUT_MS
+        value: "10000"
+      - key: DIDES_MAIL_SENDER_NAME
+        value: DIDES Admission Office
+  - type: web
+    name: dides-mazoya
+    runtime: static
+    repo: https://github.com/developer-MAZOYA/dides_frontend.git
+    branch: main
+    buildCommand: npm ci && node scripts/render-build.mjs
+    staticPublishPath: dist/dides-frontend/browser
+    envVars:
+      - key: NODE_VERSION
+        value: "24.21.0"
+      - key: DIDES_API_URL
+        value: https://dides-mazoya-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
