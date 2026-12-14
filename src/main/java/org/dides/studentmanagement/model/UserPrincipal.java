@@ -27,7 +27,7 @@ public class UserPrincipal implements UserDetails {
         if (role == null) return java.util.List.of();
 
         Stream<String> roleAuth = Stream.of("ROLE_" + role.name());
-        Stream<String> permAuth = role.getPermissions().stream().map(Enum::name);
+        Stream<String> permAuth = user.effectivePermissions().stream().map(Enum::name);
 
         return Stream.concat(roleAuth, permAuth)
                 .map(SimpleGrantedAuthority::new)

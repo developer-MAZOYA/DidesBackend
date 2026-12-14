@@ -9,6 +9,10 @@ import java.util.List;
 
 public interface SubjectRepo extends JpaRepository<Subject, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Subject s WHERE s.id = :id")
+    java.util.Optional<Subject> lockForCurriculum(@Param("id") Long id);
+
     @Query("SELECT s FROM Subject s WHERE s.course.id = :courseId")
     List<Subject> findByCourseId(@Param("courseId") Long courseId);
 

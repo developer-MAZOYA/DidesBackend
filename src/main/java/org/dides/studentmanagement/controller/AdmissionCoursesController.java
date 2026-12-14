@@ -59,13 +59,17 @@ public class AdmissionCoursesController {
 
     @DeleteMapping("Course-Delete/{courseId}")
     @PreAuthorize("hasAuthority('COURSE_DELETE')")
-    public ResponseEntity<Void> deleteCourse(@PathVariable Long courseId) {
+    public ResponseEntity<?> deleteCourse(@PathVariable Long courseId) {
         try {
             coursesService.deleteCourse(courseId);
             return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            return ResponseEntity.badRequest().build();
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(java.util.Map.of("error", "This programme is linked to admissions, students or timetables"));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(java.util.Map.of("error", ex.getMessage()));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.notFound().build();
         }
     }
 

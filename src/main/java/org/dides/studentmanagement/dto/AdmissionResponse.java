@@ -19,15 +19,17 @@ public class AdmissionResponse {
     private String currentStep;
     private LocalDateTime createdAt;
     private LocalDateTime submittedAt;
-
-    // ✅ NEW decision + confirmation fields
     private LocalDateTime decisionAt;
     private String decisionBy;
     private String decisionReason;
     private LocalDateTime confirmedAt;
-    private String confirmationCode;   // only populate after APPROVED
-
+    private String confirmationCode;
+    private Boolean approvalEmailSent;
+    private String registrationNumber;
+    private boolean hasSponsor;
+    private boolean agreeTermsOfDides;
     private String message;
+    private List<String> attachmentTypes;
 
     // existing convenience constructor used in AdmissionServiceImpl
     public AdmissionResponse(Long admissionId, String applicationNumber,

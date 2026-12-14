@@ -1,9 +1,16 @@
+
 package org.dides.studentmanagement.controller;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.dides.studentmanagement.dto.*;
 import org.dides.studentmanagement.model.*;
 import org.dides.studentmanagement.service.AdmissionService;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.dides.studentmanagement.service.AdmissionEmailService;
+import org.dides.studentmanagement.events.AdmissionEmailEvent;
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -11,181 +18,705 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import jakarta.validation.Valid;
+import org.dides.studentmanagement.dto.NectaResultRequest;
+import org.dides.studentmanagement.dto.NectaResultResponse;
 
+@Slf4j
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/admissions")
 public class AdmissionController {
 
-    @Autowired
-    private AdmissionService admissionService;
+    private static final String REVIEW_ACCESS = "!hasRole('STUDENT') and hasAuthority('ADMISSION_READ')";
 
-    // 1. Start admission process — anonymous applicants may start
+    private final AdmissionService admissionService;
+    private final AdmissionEmailService admissionEmailService;
+
+    // =====================================================
+    // 1. START ADMISSION APPLICATION
+    // =====================================================
+
     @PostMapping("/Start")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_CREATE')")
-    public ResponseEntity<?> createAdmission(@RequestBody CreateAdmissionRequest request) {
+    public ResponseEntity<?> createAdmission(
+            @RequestBody CreateAdmissionRequest request) {
+
         try {
-            AdmissionResponse response = admissionService.createAdmission(request);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            AdmissionResponse response =
+                    admissionService.createAdmission(request);
+
+            return ResponseEntity
+                    .status(HttpStatus.CREATED)
+                    .body(response);
+
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return handleException("Create admission", e);
         }
     }
 
-    // 2. Step 1: Personal Information
+    // =====================================================
+    // 2. PERSONAL INFORMATION
+    // =====================================================
+
     @PutMapping("/{admissionId}/personal-info")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> updatePersonalInfo(@PathVariable Long admissionId,
-                                                @RequestBody AdmissionPersonInfo personalInfo) {
-        try {
-            return ResponseEntity.ok(admissionService.updatePersonalInfo(admissionId, personalInfo));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<?> updatePersonalInfo(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody AdmissionPersonInfo personalInfo) {
+
+        return execute(
+                "Update personal information",
+                () -> admissionService.updatePersonalInfo(
+                        admissionId,
+                        personalInfo
+                )
+        );
     }
 
-    // 3. Step 2: Next of Kin
+    // =====================================================
+    // 3. NEXT OF KIN
+    // =====================================================
+
     @PutMapping("/{admissionId}/next-of-kin")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> updateNextOfKin(@PathVariable Long admissionId,
-                                             @RequestBody AdmissionNextOfKin nextOfKin) {
-        try {
-            return ResponseEntity.ok(admissionService.updateNextOfKin(admissionId, nextOfKin));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<?> updateNextOfKin(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody AdmissionNextOfKin nextOfKin) {
+
+        return execute(
+                "Update next of kin",
+                () -> admissionService.updateNextOfKin(
+                        admissionId,
+                        nextOfKin
+                )
+        );
     }
 
-    // 4. Step 3: Education Background
+    // =====================================================
+    // 4. EDUCATION BACKGROUND
+    // =====================================================
+
     @PutMapping("/{admissionId}/education")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> updateEducationBackgrounds(@PathVariable Long admissionId,
-                                                        @RequestBody List<AdmissionEdu> educationBackgrounds) {
+    public ResponseEntity<?> updateEducationBackgrounds(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody List<AdmissionEdu> educationBackgrounds) {
+
+        if (educationBackgrounds == null ||
+                educationBackgrounds.isEmpty()) {
+
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "At least one education qualification is required"
+            );
+        }
+
+        return execute(
+                "Update education background",
+                () -> admissionService.updateEducationBackgrounds(
+                        admissionId,
+                        educationBackgrounds
+                )
+        );
+    }
+
+
+// ==========================================
+// RETRIEVE NECTA EDUCATION RESULTS
+// ==========================================
+
+    @PostMapping("/{admissionId}/education/necta")
+    @PreAuthorize("hasAuthority('ADMISSION_APPROVE')")
+    public ResponseEntity<?> retrieveNectaResults(
+            @PathVariable Long admissionId,
+            @Valid @RequestBody NectaResultRequest request) {
+
         try {
-            return ResponseEntity.ok(
-                    admissionService.updateEducationBackgrounds(admissionId, educationBackgrounds));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+
+            NectaResultResponse result =
+                    admissionService.retrieveNectaResults(
+                            admissionId,
+                            request
+                    );
+
+            if (result.found()) {
+
+                return ResponseEntity.ok(result);
+            }
+
+            if ("UNAVAILABLE".equals(
+                    result.verificationStatus())) {
+
+                return ResponseEntity
+                        .status(503)
+                        .body(result);
+            }
+
+            return ResponseEntity
+                    .status(404)
+                    .body(result);
+
+        } catch (jakarta.persistence.EntityNotFoundException e) {
+
+            return ResponseEntity.status(404).body(
+                    java.util.Map.of(
+                            "message", e.getMessage()
+                    )
+            );
+
+        } catch (IllegalArgumentException e) {
+
+            return ResponseEntity.badRequest().body(
+                    java.util.Map.of(
+                            "message", e.getMessage()
+                    )
+            );
+
+        } catch (IllegalStateException e) {
+
+            return ResponseEntity.status(409).body(
+                    java.util.Map.of(
+                            "message", e.getMessage()
+                    )
+            );
         }
     }
 
-    // 5. Step 4: Sponsor Information — now takes { hasSponsor, sponsor }
+    // =====================================================
+    // 5. SPONSOR INFORMATION
+    // =====================================================
+
     @PutMapping("/{admissionId}/sponsor")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> updateSponsor(@PathVariable Long admissionId,
-                                           @RequestBody SponsorStepRequest request) {
-        try {
-            return ResponseEntity.ok(
-                    admissionService.updateSponsor(
-                            admissionId, request.getSponsor(), request.isHasSponsor()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+    public ResponseEntity<?> updateSponsor(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody SponsorStepRequest request) {
+
+        if (request.isHasSponsor() &&
+                request.getSponsor() == null) {
+
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "Sponsor information is required"
+            );
         }
+
+        return execute(
+                "Update sponsor information",
+                () -> admissionService.updateSponsor(
+                        admissionId,
+                        request.getSponsor(),
+                        request.isHasSponsor()
+                )
+        );
     }
 
-    // 6. Step 5: Course Selection
+    // =====================================================
+    // 6. COURSE SELECTION
+    // =====================================================
+
     @PutMapping("/{admissionId}/courses")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> updateCourseSelection(@PathVariable Long admissionId,
-                                                   @RequestBody CourseSelectionRequest request) {
-        try {
-            return ResponseEntity.ok(
-                    admissionService.updateCourseSelection(admissionId, request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<?> updateCourseSelection(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody CourseSelectionRequest request) {
+
+        return execute(
+                "Update course selection",
+                () -> admissionService.updateCourseSelection(
+                        admissionId,
+                        request
+                )
+        );
     }
 
-    // 7. Final submission — now takes { agreeTermsOfDides }
-    @PostMapping("/{admissionId}/submit")
+    // =====================================================
+    // 7. SUBMIT ADMISSION APPLICATION
+    // =====================================================
+
+    @PostMapping(path = "/{admissionId}/submit", consumes = "multipart/form-data")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_UPDATE')")
-    public ResponseEntity<?> submitAdmission(@PathVariable Long admissionId,
-                                             @RequestBody SubmitAdmissionRequest request) {
+    public ResponseEntity<?> submitAdmission(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestPart("application") SubmitAdmissionRequest request,
+            org.springframework.web.multipart.MultipartHttpServletRequest uploads) {
+
+        if (!request.isAgreeTermsOfDides()) {
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "You must agree to the DIDES terms and conditions"
+            );
+        }
+
         try {
-            return ResponseEntity.ok(
-                    admissionService.submitAdmission(admissionId, request.isAgreeTermsOfDides()));
+            log.info(
+                    "Submitting admission ID: {}",
+                    admissionId
+            );
+
+            var documents = new java.util.HashMap<>(uploads.getFileMap());
+            documents.remove("application");
+            var response = admissionService.submitAdmission(
+                    admissionId,
+                    request.isAgreeTermsOfDides(),
+                    documents
+            );
+
+            log.info(
+                    "Admission {} submitted successfully",
+                    admissionId
+            );
+
+            return ResponseEntity.ok(response);
+
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return handleException(
+                    "Submit admission " + admissionId,
+                    e
+            );
         }
     }
 
-    // 8. Staff decision: approve — requires ADMISSION_APPROVE (DIRECTOR / ADMIN)
+    // =====================================================
+    // 8. APPROVE ADMISSION
+    // Authorized staff: ADMISSION_APPROVE
+    // =====================================================
+
     @PutMapping("/{admissionId}/approve")
     @PreAuthorize("hasAuthority('ADMISSION_APPROVE')")
-    public ResponseEntity<?> approve(@PathVariable Long admissionId,
-                                     @RequestBody(required = false) DecisionRequest request,
-                                     Principal principal) {
+    public ResponseEntity<?> approve(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody(required = false) DecisionRequest request,
+            Principal principal,
+            HttpServletRequest httpRequest) {
+
+        if (principal == null) {
+            return error(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication is required to approve admission"
+            );
+        }
+
+        String approvedBy = principal.getName();
+
+        String reason = request != null
+                ? request.getReason()
+                : null;
+
+        if (reason != null) {
+            reason = reason.trim();
+
+            if (reason.isEmpty()) {
+                reason = null;
+            }
+        }
+
         try {
-            String reason = request != null ? request.getReason() : null;
-            return ResponseEntity.ok(
-                    admissionService.approveAdmission(admissionId, principal.getName(), reason));
+            log.info(
+                    "Approval requested: admissionId={}, approvedBy={}",
+                    admissionId,
+                    approvedBy
+            );
+
+            var response = admissionService.approveAdmission(
+                    admissionId,
+                    approvedBy,
+                    reason
+            );
+
+            log.info(
+                    "Admission {} approved successfully by {}",
+                    admissionId,
+                    approvedBy
+            );
+
+            // The decision transaction has committed before attempting SMTP delivery.
+            boolean sent = sendApprovalEmail(admissionId, httpRequest);
+            response.setApprovalEmailSent(sent);
+            response.setMessage(sent
+                    ? "Application approved and confirmation email sent."
+                    : "Application approved. The confirmation email could not be sent. An administrator can resend it.");
+            return ResponseEntity.ok(response);
+
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return handleException(
+                    "Approve admission " + admissionId,
+                    e
+            );
         }
     }
 
-    // 9. Staff decision: reject — reason required
+    @PostMapping("/{admissionId}/resend-approval-email")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('ADMISSION_APPROVE')")
+    public ResponseEntity<?> resendApprovalEmail(@PathVariable Long admissionId, HttpServletRequest request) {
+        try {
+            AdmissionEmailEvent email = admissionService.approvalEmail(admissionId);
+            if (!deliverApprovalEmail(email, request)) {
+                return error(HttpStatus.BAD_GATEWAY, "The mail service could not send the confirmation email. Try again.");
+            }
+            return ResponseEntity.ok(Map.of("message", "Confirmation email sent."));
+        } catch (RuntimeException ex) {
+            return handleException("Resend approval email for admission " + admissionId, ex);
+        }
+    }
+
+    private boolean sendApprovalEmail(Long admissionId, HttpServletRequest request) {
+        try {
+            return deliverApprovalEmail(admissionService.approvalEmail(admissionId), request);
+        } catch (RuntimeException ex) {
+            log.error("Could not prepare the confirmation email for admission {}", admissionId, ex);
+            request.setAttribute("audit.detail", "Approval saved; confirmation email could not be prepared");
+            return false;
+        }
+    }
+
+    private boolean deliverApprovalEmail(AdmissionEmailEvent email, HttpServletRequest request) {
+        try {
+            admissionEmailService.send(email);
+            request.setAttribute("audit.detail", "Confirmation email accepted by mail server");
+            return true;
+        } catch (Exception ex) {
+            log.error("Confirmation email delivery failed for application {}", email.applicationNumber(), ex);
+            request.setAttribute("audit.detail", "Confirmation email delivery failed");
+            return false;
+        }
+    }
+
+    // =====================================================
+    // 9. REJECT ADMISSION
+    // Rejection reason is mandatory
+    // =====================================================
+
     @PutMapping("/{admissionId}/reject")
     @PreAuthorize("hasAuthority('ADMISSION_APPROVE')")
-    public ResponseEntity<?> reject(@PathVariable Long admissionId,
-                                    @RequestBody DecisionRequest request,
-                                    Principal principal) {
+    public ResponseEntity<?> reject(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody DecisionRequest request,
+            Principal principal) {
+
+        if (principal == null) {
+            return error(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication is required to reject admission"
+            );
+        }
+
+        if (request == null ||
+                request.getReason() == null ||
+                request.getReason().isBlank()) {
+
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "A rejection reason is required"
+            );
+        }
+
+        String rejectedBy = principal.getName();
+        String reason = request.getReason().trim();
+
         try {
-            return ResponseEntity.ok(
-                    admissionService.rejectAdmission(
-                            admissionId, principal.getName(), request.getReason()));
+            log.info(
+                    "Rejection requested: admissionId={}, rejectedBy={}",
+                    admissionId,
+                    rejectedBy
+            );
+
+            var response = admissionService.rejectAdmission(
+                    admissionId,
+                    rejectedBy,
+                    reason
+            );
+
+            log.info(
+                    "Admission {} rejected successfully by {}",
+                    admissionId,
+                    rejectedBy
+            );
+
+            return ResponseEntity.ok(response);
+
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return handleException(
+                    "Reject admission " + admissionId,
+                    e
+            );
         }
     }
 
-    // 10. Applicant confirms approval using the code — anonymous allowed
+    // =====================================================
+    // 10. CONFIRM ADMISSION
+    // =====================================================
+
     @PostMapping("/{admissionId}/confirm")
-    @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_READ')")
-    public ResponseEntity<?> confirm(@PathVariable Long admissionId,
-                                     @RequestBody ConfirmAdmissionRequest request) {
+    @PreAuthorize("isAnonymous() or hasRole('STUDENT') or hasAuthority('ADMISSION_READ')")
+    public ResponseEntity<?> confirm(
+            @PathVariable("admissionId") Long admissionId,
+            @RequestBody ConfirmAdmissionRequest request) {
+
+        if (request.getConfirmationCode() == null ||
+                request.getConfirmationCode().isBlank()) {
+
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "Confirmation code is required"
+            );
+        }
+
         try {
-            return ResponseEntity.ok(
-                    admissionService.confirmAdmission(admissionId, request.getConfirmationCode()));
+            var response = admissionService.confirmAdmission(
+                    admissionId,
+                    request.getConfirmationCode().trim(),
+                    request.getPassword()
+            );
+
+            log.info(
+                    "Admission {} confirmed successfully",
+                    admissionId
+            );
+
+            return ResponseEntity.ok(response);
+
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return handleException(
+                    "Confirm admission " + admissionId,
+                    e
+            );
         }
     }
 
-    // ---------------- READ ENDPOINTS ----------------
+    // =====================================================
+    // 11. GET ADMISSION BY ID
+    // =====================================================
 
-    @GetMapping("/{admissionId}")
-    @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_READ')")
-    public ResponseEntity<?> getAdmissionById(@PathVariable Long admissionId) {
+    @GetMapping("/review/{admissionId}/attachments/{type}")
+    @PreAuthorize(REVIEW_ACCESS)
+    public ResponseEntity<byte[]> downloadDocument(@PathVariable Long admissionId, @PathVariable String type) {
         try {
-            return ResponseEntity.ok(admissionService.getAdmissionById(admissionId));
-        } catch (RuntimeException e) {
+            return ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                    .header("Content-Disposition", "attachment; filename=\"qualification.pdf\"")
+                    .header("Cache-Control", "no-store")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(admissionService.getDocument(admissionId, type));
+        } catch (jakarta.persistence.EntityNotFoundException ex) {
             return ResponseEntity.notFound().build();
         }
     }
+
+    @GetMapping({"/{admissionId}", "/review/{admissionId}"})
+    @PreAuthorize(REVIEW_ACCESS)
+    public ResponseEntity<?> getAdmissionById(
+            @PathVariable("admissionId") Long admissionId) {
+
+        try {
+            return ResponseEntity.ok(
+                    admissionService.getAdmissionById(admissionId)
+            );
+
+        } catch (RuntimeException e) {
+
+            log.warn(
+                    "Unable to retrieve admission {}",
+                    admissionId,
+                    e
+            );
+
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    // =====================================================
+    // 12. GET ADMISSION BY EMAIL
+    // =====================================================
 
     @GetMapping("/email/{email}")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_READ')")
-    public ResponseEntity<?> getAdmissionByEmail(@PathVariable String email) {
+    public ResponseEntity<?> getAdmissionByEmail(
+            @PathVariable("email") String email) {
+
+        if (email == null || email.isBlank()) {
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "Email address is required"
+            );
+        }
+
         try {
-            return ResponseEntity.ok(admissionService.getAdmissionByEmail(email));
+            return ResponseEntity.ok(
+                    admissionService.getAdmissionByEmail(
+                            email.trim().toLowerCase(
+                                    java.util.Locale.ROOT
+                            )
+                    )
+            );
+
         } catch (RuntimeException e) {
+
+            log.warn("Unable to retrieve admission by email", e);
+
             return ResponseEntity.notFound().build();
         }
     }
 
+    // =====================================================
+    // 13. GET ALL ADMISSIONS
+    // =====================================================
+
     @GetMapping
-    @PreAuthorize("hasAuthority('ADMISSION_READ')")
+    @PreAuthorize(REVIEW_ACCESS)
     public ResponseEntity<List<AdmissionResponse>> getAllAdmissions() {
-        return ResponseEntity.ok(admissionService.getAllAdmissions());
+
+        return ResponseEntity.ok(
+                admissionService.getAllAdmissions()
+        );
     }
+
+    // =====================================================
+    // 14. VALIDATE ADMISSION COMPLETION
+    // =====================================================
 
     @GetMapping("/{admissionId}/validate")
     @PreAuthorize("isAnonymous() or hasAuthority('ADMISSION_READ')")
-    public ResponseEntity<Boolean> validateAdmissionCompletion(@PathVariable Long admissionId) {
+    public ResponseEntity<Boolean> validateAdmissionCompletion(
+            @PathVariable("admissionId") Long admissionId) {
+
         try {
-            return ResponseEntity.ok(admissionService.validateAdmissionCompletion(admissionId));
+            boolean valid =
+                    admissionService.validateAdmissionCompletion(
+                            admissionId
+                    );
+
+            return ResponseEntity.ok(valid);
+
         } catch (RuntimeException e) {
+
+            log.warn(
+                    "Admission validation failed: {}",
+                    admissionId,
+                    e
+            );
+
             return ResponseEntity.ok(false);
         }
+    }
+
+    // =====================================================
+    // COMMON REQUEST EXECUTION
+    // =====================================================
+
+    private ResponseEntity<?> execute(
+            String operation,
+            Supplier<?> action) {
+
+        try {
+            return ResponseEntity.ok(action.get());
+
+        } catch (RuntimeException e) {
+            return handleException(operation, e);
+        }
+    }
+
+    // =====================================================
+    // CENTRALIZED EXCEPTION HANDLING
+    // =====================================================
+
+    private ResponseEntity<?> handleException(
+            String operation,
+            RuntimeException exception) {
+
+        if (exception instanceof
+                org.springframework.security.access.AccessDeniedException) {
+            throw exception;
+        }
+
+        if (exception instanceof IllegalArgumentException) {
+
+            log.warn(
+                    "{} failed due to invalid arguments",
+                    operation,
+                    exception
+            );
+
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid request. Please check the supplied information."
+            );
+        }
+
+        if (exception instanceof IllegalStateException) {
+
+            log.warn(
+                    "{} failed due to an invalid state",
+                    operation,
+                    exception
+            );
+
+            return error(
+                    HttpStatus.CONFLICT,
+                    "The operation cannot be completed in the current state."
+            );
+        }
+
+        if (exception instanceof
+                jakarta.persistence.EntityNotFoundException) {
+
+            log.warn(
+                    "{} failed because a record was not found",
+                    operation,
+                    exception
+            );
+
+            return error(
+                    HttpStatus.NOT_FOUND,
+                    "The requested record was not found."
+            );
+        }
+
+        if (exception instanceof
+                org.springframework.dao.DataIntegrityViolationException) {
+
+            log.error(
+                    "{} failed due to a database constraint",
+                    operation,
+                    exception
+            );
+
+            return error(
+                    HttpStatus.CONFLICT,
+                    "The operation conflicts with existing database records."
+            );
+        }
+
+        log.error(
+                "{} failed unexpectedly",
+                operation,
+                exception
+        );
+
+        return error(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Unable to complete the operation. Check the server logs."
+        );
+    }
+
+    // =====================================================
+    // STANDARD ERROR RESPONSE
+    // =====================================================
+
+    private ResponseEntity<Map<String, Object>> error(
+            HttpStatus status,
+            String message) {
+
+        return ResponseEntity
+                .status(status)
+                .body(Map.of(
+                        "success", false,
+                        "status", status.value(),
+                        "error", status.getReasonPhrase(),
+                        "message", message
+                ));
     }
 }

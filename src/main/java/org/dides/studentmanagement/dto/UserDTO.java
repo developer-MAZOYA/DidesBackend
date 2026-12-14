@@ -20,4 +20,8 @@ public class UserDTO {
     private String password;
     private Roles role;
     private Set<String> permissions;
+
+    public Set<org.dides.studentmanagement.enums.Permission> getRolePermissions() {
+        return role == null ? Set.of() : role.getPermissions();
+    }
 }

@@ -13,6 +13,7 @@ import java.util.Set;
 @AllArgsConstructor
 public class AuthResponse {
     private String token;
+    private String displayName;
     private Set<String> roles;
     private Set<String> permissions;
 }

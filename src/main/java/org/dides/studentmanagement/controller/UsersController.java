@@ -22,6 +22,27 @@ public class UsersController {
     @Autowired
     private UserService userService;
 
+    @Autowired private org.dides.studentmanagement.repo.UserRepo users;
+    @Autowired private org.dides.studentmanagement.repo.StudentProfileRepo profiles;
+
+    @DeleteMapping("/admin/users/{id}")
+    @PreAuthorize("hasAuthority('USER_DELETE')")
+    public ResponseEntity<?> deleteUser(@PathVariable Long id, java.security.Principal principal) {
+        var account = users.findById(id).orElse(null);
+        if (account == null) return ResponseEntity.notFound().build();
+        if (account.getEmail().equalsIgnoreCase(principal.getName()) || profiles.findByUserId(id).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Your own account and accounts linked to student records must be retained"));
+        }
+        try {
+            users.delete(account);
+            return ResponseEntity.noContent().build();
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "This account is linked to college records and cannot be deleted"));
+        }
+    }
+
     // =========================================================================
     // PUBLIC ENDPOINTS (No Auth Required)
     // =========================================================================
@@ -39,9 +60,11 @@ public class UsersController {
     }
 
     @PostMapping("/auth/login")
-    public ResponseEntity<?> login(@RequestBody AuthRequest authRequest) {
+    public ResponseEntity<?> login(@RequestBody AuthRequest authRequest, jakarta.servlet.http.HttpServletRequest request) {
         try {
             AuthResponse res = userService.verify(authRequest);
+            request.setAttribute("audit.actor", authRequest.getEmail());
+            request.setAttribute("audit.role", String.join(", ", res.getRoles()));
             return ResponseEntity.ok(res);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -95,13 +118,34 @@ public class UsersController {
         }
     }
 
+    @GetMapping("/admin/permissions")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('ROLE_MANAGE')")
+    public java.util.Set<org.dides.studentmanagement.enums.Permission> permissionCatalog() {
+        return org.dides.studentmanagement.enums.Permission.delegable();
+    }
+
+    public record PermissionSelection(java.util.Set<org.dides.studentmanagement.enums.Permission> permissions) {}
+
+    @PutMapping("/admin/users/{id}/permissions")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('ROLE_MANAGE')")
+    public UserDTO updatePermissions(@PathVariable Long id, @RequestBody PermissionSelection selection,
+                                     jakarta.servlet.http.HttpServletRequest request) {
+        UserDTO updated = userService.updatePermissions(id, selection.permissions());
+        request.setAttribute("audit.detail", "Effective permissions: " + updated.getPermissions().stream().sorted()
+                .collect(java.util.stream.Collectors.joining(", ")));
+        return updated;
+    }
+
     /** UPDATE: Change a user's role. */
     @PutMapping("/admin/users/{id}/role")
     @PreAuthorize("hasAuthority('ROLE_MANAGE')")
-    public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, String> body) {
+    public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, String> body,
+                                        jakarta.servlet.http.HttpServletRequest request) {
         try {
             Roles role = Roles.valueOf(body.get("role"));
-            return ResponseEntity.ok(userService.updateRole(id, role));
+            UserDTO updated = userService.updateRole(id, role);
+            request.setAttribute("audit.detail", "Role set to " + role.name());
+            return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest()
                     .body(Collections.singletonMap("error", "Invalid role"));

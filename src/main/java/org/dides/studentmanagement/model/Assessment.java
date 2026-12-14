@@ -1,5 +1,6 @@
 package org.dides.studentmanagement.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDate;
@@ -28,6 +29,7 @@ public class Assessment {
     }
     @ManyToOne
     @JoinColumn(name = "subject_id", nullable = false)
+    @JsonIgnoreProperties("assessments")
     private Subject subject;
 
     private String name;         // "Midterm Exam"

@@ -41,4 +41,8 @@ public class SubjectResult {
     private int credits;
     private int academicYear;
     private int semester;
+    private Double courseworkPercent;
+    private Double examinationPercent;
+    private Double supplementaryPercent;
+    private String progressionStatus;
 }

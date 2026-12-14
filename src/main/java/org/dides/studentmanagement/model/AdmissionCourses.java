@@ -40,6 +40,9 @@ public class AdmissionCourses {
 
         private String courseName;
 
+    @Column(name = "head_of_department", length = 180)
+    private String headOfDepartment;
+
         // COURSE TYPES: CERTIFICATE, DIPLOMA, VETA, SHORT
         private String courseType;
 

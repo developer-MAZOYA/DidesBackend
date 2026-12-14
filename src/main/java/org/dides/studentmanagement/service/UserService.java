@@ -4,6 +4,7 @@ import org.dides.studentmanagement.dto.AuthRequest;
 import org.dides.studentmanagement.dto.AuthResponse;
 import org.dides.studentmanagement.dto.UserDTO;
 import org.dides.studentmanagement.enums.Roles;
+import org.dides.studentmanagement.enums.Permission;
 import org.dides.studentmanagement.model.UserPrincipal;
 import org.dides.studentmanagement.model.Users;
 import org.dides.studentmanagement.repo.UserRepo;
@@ -50,7 +51,7 @@ public class UserService {
         d.setEmail(u.getEmail());
         d.setRole(u.getRole());
         if (u.getRole() != null) {
-            d.setPermissions(u.getRole().getPermissions()
+            d.setPermissions(u.effectivePermissions()
                     .stream().map(Enum::name).collect(Collectors.toSet()));
         }
         d.setId(u.getId());
@@ -91,10 +92,13 @@ public class UserService {
                 user.getEmail(), user.getFirstname(), user.getLastname());
 
         Set<String> roles = Set.of(user.getRole().name());
-        Set<String> perms = user.getRole().getPermissions().stream()
+        Set<String> perms = user.effectivePermissions().stream()
                 .map(Enum::name).collect(Collectors.toSet());
 
-        return new AuthResponse(token, roles, perms);
+        String displayName = java.util.stream.Stream.of(user.getFirstname(), user.getLastname())
+                .filter(java.util.Objects::nonNull).map(String::strip).filter(name -> !name.isEmpty())
+                .collect(Collectors.joining(" "));
+        return new AuthResponse(token, displayName, roles, perms);
     }
 
     // ---------- change password ----------
@@ -182,8 +186,31 @@ public class UserService {
     public UserDTO updateRole(Long id, Roles role) {
         Users user = userRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        user.setRole(role);
+        if (user.getRole() != role) {
+            user.getRestrictedPermissions().clear();
+            user.getGrantedPermissions().clear();
+            user.setRole(role);
+        }
         return toDto(userRepo.save(user));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public UserDTO updatePermissions(Long id, Set<Permission> enabled) {
+        Users user = userRepo.findById(id).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        Roles role = user.getRole();
+        if (role == Roles.ADMIN || role == Roles.STUDENT || enabled == null
+                || !Permission.delegable().containsAll(enabled)) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Select valid permissions for a staff account");
+        }
+        user.getRestrictedPermissions().clear();
+        user.getRestrictedPermissions().addAll(role.getPermissions());
+        user.getRestrictedPermissions().removeAll(enabled);
+        user.getGrantedPermissions().clear();
+        user.getGrantedPermissions().addAll(enabled);
+        user.getGrantedPermissions().removeAll(role.getPermissions());
+        return toDto(user);
     }
 
     public Users getUserById(Long userId) {

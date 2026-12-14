@@ -34,7 +34,7 @@ public class StudentProfile {
     @JoinColumn(name = "course_id", nullable = false)
     private AdmissionCourses course;
 
-    @Column(unique = true, nullable = false)
+    @Column(unique = true)
     private String registrationNumber;
     private int currentYear;
     private int currentSemester;

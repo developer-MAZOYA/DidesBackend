@@ -17,6 +17,13 @@ import java.util.UUID;
 @Table(name = "admissions")
 public class Admission {
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ElementCollection
+    @CollectionTable(name = "admission_documents", joinColumns = @JoinColumn(name = "admission_id"))
+    @MapKeyColumn(name = "document_type")
+    @Column(name = "content", nullable = false, columnDefinition = "bytea")
+    private java.util.Map<String, byte[]> documents = new java.util.HashMap<>();
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -41,7 +48,7 @@ public class Admission {
     @JoinColumn(name = "next_of_kin_id")
     private AdmissionNextOfKin nextOfKin;
 
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "admission")
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "admission", orphanRemoval = true)
     private List<AdmissionEdu> educationBackgrounds = new ArrayList<>();
 
     @OneToOne(cascade = CascadeType.ALL)

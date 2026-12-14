@@ -5,5 +5,8 @@ public enum QualificationType {
 	FTNA,
     CSEE,
     ACSEE,
+    NTA4,
+    NTA5,
+    NTA6,
 	QT
 }
