@@ -379,7 +379,12 @@ public class AdmissionServiceImpl implements AdmissionService {
                             + "and Entrepreneurship Studies-DIDES"
             );
 
-            admission.setSponsor(sponsor);
+            AdmissionSponsor savedSponsor = admission.getSponsor();
+            if (savedSponsor == null) {
+                savedSponsor = new AdmissionSponsor();
+                admission.setSponsor(savedSponsor);
+            }
+            org.springframework.beans.BeanUtils.copyProperties(sponsor, savedSponsor, "id", "uuid", "admission");
 
         } else {
 
@@ -1093,7 +1098,7 @@ public class AdmissionServiceImpl implements AdmissionService {
         if (person == null || person.getDateOfBirth() == null || person.getSex() == null
                 || person.getMaritalStatus() == null
                 || !hasValues(person.getFirstname(), person.getLastname(), person.getEmail(), person.getCitizenship(),
-                        person.getHomeAddress(), person.getContactAddress(), person.getMobileNumber())) {
+                        person.getHomeAddress(), person.getMobileNumber())) {
             return "personal_info";
         }
         var kin = admission.getNextOfKin();

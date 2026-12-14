@@ -40,7 +40,6 @@ public class AdmissionSponsor {
     private String sponsorEmailAddress;
     private String applicantName;
     private String institutionName = "Dodoma Institute of Development and Entrepreneurship Studies-DIDES";
-  //  private boolean agreeTermsOfDides;
 
     @OneToOne(mappedBy = "sponsor")
     @JsonIgnore

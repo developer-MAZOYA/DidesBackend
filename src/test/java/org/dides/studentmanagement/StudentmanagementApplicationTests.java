@@ -119,7 +119,7 @@ class StudentmanagementApplicationTests {
         String personal = mapper.writeValueAsString(Map.of(
                 "firstname", email, "lastname", "Applicant", "email", email, "dateOfBirth", "2005-01-01",
                 "sex", "FEMALE", "maritalStatus", "SINGLE", "citizenship", "Tanzanian",
-                "homeAddress", "Home", "contactAddress", "Contact", "mobileNumber", "0700000000"));
+                "homeAddress", "Home", "mobileNumber", "0700000000"));
         mvc.perform(put(root + "/personal-info").contentType(MediaType.APPLICATION_JSON).content(personal))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentStep").value("next_of_kin"));
         mvc.perform(put(root + "/next-of-kin").contentType(MediaType.APPLICATION_JSON)
@@ -132,6 +132,23 @@ class StudentmanagementApplicationTests {
                                 [{"qualificationType":"FTNA","fromYear":2020,"toYear":2022,"indexNumber":"S9999/0001"}]
                                 """))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentStep").value("sponsor"));
+        String sponsor = """
+                {"hasSponsor":true,"sponsor":{
+                  "sponsorType":"private","sponsorFullName":"Example Sponsor","sponsorPostalAddress":"Dodoma",
+                  "sponsorMobileNumber":"0700000003","sponsorEmailAddress":"sponsor@example.test","applicantName":"Applicant"
+                }}
+                """;
+        var firstSave = mvc.perform(put(root + "/sponsor").contentType(MediaType.APPLICATION_JSON).content(sponsor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentStep").value("course_selection"))
+                .andExpect(jsonPath("$.hasSponsor").value(true)).andReturn();
+        long sponsorId = mapper.readTree(firstSave.getResponse().getContentAsString()).get("sponsor").get("id").asLong();
+        org.junit.jupiter.api.Assertions.assertTrue(sponsorId > 0);
+        entityManager.flush();
+        mvc.perform(put(root + "/sponsor").contentType(MediaType.APPLICATION_JSON)
+                        .content(sponsor.replace("0700000003", "0700000004")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sponsor.id").value(sponsorId))
+                .andExpect(jsonPath("$.sponsor.sponsorMobileNumber").value("0700000004"));
+        entityManager.flush();
         mvc.perform(put(root + "/sponsor").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hasSponsor\":false}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.currentStep").value("course_selection"));
