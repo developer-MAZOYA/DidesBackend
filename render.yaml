@@ -37,6 +37,8 @@ services:
         value: "10000"
       - key: SMTP_WRITE_TIMEOUT_MS
         value: "10000"
+      - key: DIDES_MAIL_TRANSPORT
+        value: resend
       - key: DIDES_MAIL_SENDER_NAME
         value: DIDES Admission Office
   - type: web

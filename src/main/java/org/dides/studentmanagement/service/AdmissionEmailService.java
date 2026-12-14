@@ -15,6 +15,10 @@ import org.springframework.web.util.HtmlUtils;
 public class AdmissionEmailService {
 
     private final JavaMailSender mailSender;
+    private final ResendDelivery resend;
+
+    @Value("${DIDES_MAIL_TRANSPORT:smtp}")
+    private String mailTransport;
 
     @Value("${app.mail.from}")
     private String fromEmail;
@@ -311,6 +315,14 @@ public class AdmissionEmailService {
             String recipient,
             String subject,
             String html) throws Exception {
+
+        if ("resend".equals(mailTransport)) {
+            resend.send(fromEmail, senderName, recipient, subject, html);
+            return;
+        }
+        if (!"smtp".equals(mailTransport)) {
+            throw new IllegalStateException("Unknown DIDES mail transport");
+        }
 
         MimeMessage message = mailSender.createMimeMessage();
 
