@@ -95,7 +95,7 @@ public class AdmissionServiceImpl implements AdmissionService {
         response.setHasSponsor(a.isHasSponsor());
         response.setAgreeTermsOfDides(a.isAgreeTermsOfDides());
 
-        // Confirmation codes must only be delivered by email.
+        // Public application summaries do not expose confirmation codes.
         response.setConfirmationCode(null);
 
         return response;

@@ -34,6 +34,7 @@ public class AdmissionController {
 
     private final AdmissionService admissionService;
     private final AdmissionEmailService admissionEmailService;
+    private final org.dides.studentmanagement.service.JWTService jwtService;
 
     // =====================================================
     // 1. START ADMISSION APPLICATION
@@ -47,6 +48,7 @@ public class AdmissionController {
         try {
             AdmissionResponse response =
                     admissionService.createAdmission(request);
+            response.setApplicationAccessToken(jwtService.applicationAccessToken(response.getAdmissionId()));
 
             return ResponseEntity
                     .status(HttpStatus.CREATED)
@@ -338,7 +340,7 @@ public class AdmissionController {
             response.setApprovalEmailSent(sent);
             response.setMessage(sent
                     ? "Application approved and confirmation email sent."
-                    : "Application approved. The confirmation email could not be sent. An administrator can resend it.");
+                    : "Application approved. The confirmation email could not be sent. The applicant can use their private link, or an administrator can resend the email.");
             return ResponseEntity.ok(response);
 
         } catch (RuntimeException e) {
@@ -346,6 +348,46 @@ public class AdmissionController {
                     "Approve admission " + admissionId,
                     e
             );
+        }
+    }
+
+    public record OfferAccess(String accessToken) {}
+
+    @PostMapping("/confirmation-offer")
+    public ResponseEntity<?> confirmationOffer(@RequestBody OfferAccess access) {
+        long admissionId;
+        try {
+            admissionId = jwtService.applicationIdFromAccessToken(access.accessToken());
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException ex) {
+            return error(HttpStatus.FORBIDDEN, "The private application link is invalid or expired.");
+        }
+
+        try {
+            var admission = admissionService.getAdmissionById(admissionId);
+            var body = new java.util.LinkedHashMap<String, Object>();
+            body.put("admissionId", admissionId);
+            body.put("applicationNumber", admission.getApplicationNumber());
+            body.put("status", admission.getStatus());
+            body.put("currentStep", admission.getCurrentStep());
+            if (admission.getPersonalInfo() != null) body.put("email", admission.getPersonalInfo().getEmail());
+            if ("APPROVED".equals(admission.getStatus())) {
+                body.put("confirmationCode", admissionService.approvalEmail(admissionId).confirmationCode());
+            }
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
+        } catch (RuntimeException ex) {
+            return handleException("Open private admission offer", ex);
+        }
+    }
+
+    @PostMapping("/{admissionId}/confirmation-link")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('ADMISSION_APPROVE')")
+    public ResponseEntity<?> issueConfirmationLink(@PathVariable Long admissionId) {
+        try {
+            admissionService.approvalEmail(admissionId);
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                    .body(new OfferAccess(jwtService.applicationAccessToken(admissionId)));
+        } catch (RuntimeException ex) {
+            return handleException("Issue private confirmation link", ex);
         }
     }
 

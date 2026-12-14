@@ -47,6 +47,22 @@ public class JWTService {
 
     }
 
+    public String applicationAccessToken(long admissionId) {
+        return Jwts.builder()
+                .setSubject(Long.toString(admissionId))
+                .setAudience("dides-admission-confirmation")
+                .setExpiration(Date.from(java.time.Instant.now().plus(java.time.Duration.ofDays(180))))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public long applicationIdFromAccessToken(String token) {
+        Claims claims = Jwts.parserBuilder().setSigningKey(key)
+                .requireAudience("dides-admission-confirmation")
+                .build().parseClaimsJws(token).getBody();
+        return Long.parseLong(claims.getSubject());
+    }
+
     public boolean validateToken(String token) {
         try {
             Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
@@ -62,7 +78,9 @@ public class JWTService {
     }
 
     public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
+        Claims claims = extractAllClaims(token);
+        if (claims.getAudience() != null) throw new io.jsonwebtoken.JwtException("Invalid login token");
+        return claims.getSubject();
     }
 
     private boolean isTokenExpired(String token) {

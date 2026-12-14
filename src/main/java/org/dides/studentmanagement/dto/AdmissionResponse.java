@@ -24,6 +24,7 @@ public class AdmissionResponse {
     private String decisionReason;
     private LocalDateTime confirmedAt;
     private String confirmationCode;
+    private String applicationAccessToken;
     private Boolean approvalEmailSent;
     private String registrationNumber;
     private boolean hasSponsor;

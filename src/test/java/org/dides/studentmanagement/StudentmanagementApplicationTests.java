@@ -186,8 +186,26 @@ class StudentmanagementApplicationTests {
         org.junit.jupiter.api.Assertions.assertEquals(original.confirmationCode(), retry.confirmationCode());
         org.junit.jupiter.api.Assertions.assertEquals("director@example.test", record.getDecisionBy());
 
+        mvc.perform(get("/api/admissions/email/{email}", retry.email()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.confirmationCode").doesNotExist());
+
+        String linkPath = "/api/admissions/{id}/confirmation-link";
+        mvc.perform(post(linkPath, id).with(approver)).andExpect(status().isForbidden());
+        var issued = mvc.perform(post(linkPath, id).with(admin))
+                .andExpect(status().isOk()).andReturn();
+        String token = mapper.readTree(issued.getResponse().getContentAsString()).get("accessToken").asText();
+        String offer = mapper.writeValueAsString(Map.of("accessToken", token));
+        mvc.perform(post("/api/admissions/confirmation-offer").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accessToken\":\"invalid\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admissions/confirmation-offer").contentType(MediaType.APPLICATION_JSON).content(offer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.admissionId").value(id))
+                .andExpect(jsonPath("$.confirmationCode").value(retry.confirmationCode()));
+
         record.setStatus(AdmissionStatus.CONFIRMED);
         admissions.saveAndFlush(record);
+        mvc.perform(post("/api/admissions/confirmation-offer").contentType(MediaType.APPLICATION_JSON).content(offer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.confirmationCode").doesNotExist());
         mvc.perform(post(resend, id).with(admin)).andExpect(status().isConflict());
         org.mockito.Mockito.verifyNoMoreInteractions(admissionEmail);
     }
