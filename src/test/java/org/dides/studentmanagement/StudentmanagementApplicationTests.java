@@ -390,6 +390,27 @@ class StudentmanagementApplicationTests {
         entityManager.persist(lecturer);
         subject.setYearOfStudy(1);
         assessment.setDateGiven(LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")));
+        var secondSemester = new Subject();
+        secondSemester.setCourse(course);
+        secondSemester.setName("Semester two subject");
+        secondSemester.setYearOfStudy(1);
+        secondSemester.setSemester(2);
+        entityManager.persist(secondSemester);
+        var laterYear = new Subject();
+        laterYear.setCourse(course);
+        laterYear.setName("Later year subject");
+        laterYear.setYearOfStudy(2);
+        laterYear.setSemester(2);
+        entityManager.persist(laterYear);
+        entityManager.flush();
+        mvc.perform(get("/api/academic/my-subjects").with(studentSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].semester").value(1));
+        mvc.perform(get("/api/academic/my-subjects").param("fullYear", "true").with(studentSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].semester").value(1))
+                .andExpect(jsonPath("$[1].name").value("Semester two subject"));
+
         entityManager.flush();
         int year = registration.academicYear();
         var lecturerSession = user(lecturer.getEmail()).authorities(new SimpleGrantedAuthority("SCORE_ASSIGNED"));

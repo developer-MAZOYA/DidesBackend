@@ -16,6 +16,8 @@ public interface SubjectRepo extends JpaRepository<Subject, Long> {
     @Query("SELECT s FROM Subject s WHERE s.course.id = :courseId")
     List<Subject> findByCourseId(@Param("courseId") Long courseId);
 
+    List<Subject> findByCourseIdAndYearOfStudyOrderBySemesterAscCodeAscNameAsc(Long courseId, int yearOfStudy);
+
     @Query("SELECT s FROM Subject s " +
             "WHERE s.course.id = :courseId " +
             "AND s.yearOfStudy = :year " +

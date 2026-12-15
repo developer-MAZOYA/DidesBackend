@@ -46,17 +46,28 @@ public class AcademicController {
 
     @GetMapping("/my-subjects")
     @PreAuthorize("hasRole('STUDENT')")
-    public ResponseEntity<?> getMySubjects(Authentication auth) {
+    public ResponseEntity<?> getMySubjects(Authentication auth,
+                                           @RequestParam(defaultValue = "false") boolean fullYear) {
         Optional<StudentProfile> opt = currentStudent(auth);
         if (opt.isEmpty()) {
             return ResponseEntity.ok(List.of());
         }
         StudentProfile student = opt.get();
+        if (fullYear) {
+            var subjects = subjectRepo.findByCourseIdAndYearOfStudyOrderBySemesterAscCodeAscNameAsc(
+                    student.getCourse().getId(), student.getCurrentYear());
+            return ResponseEntity.ok(subjects.stream()
+                    .map(subject -> new StudentSubjectView(subject.getId(), subject.getName(), subject.getCode(),
+                            subject.getCredits(), subject.getYearOfStudy(), subject.getSemester()))
+                    .toList());
+        }
         return ResponseEntity.ok(subjectRepo.findForStudentCourse(
                 student.getCourse().getId(),
                 student.getCurrentYear(),
                 student.getCurrentSemester()));
     }
+
+    public record StudentSubjectView(Long id, String name, String code, int credits, int yearOfStudy, int semester) {}
 
     @GetMapping("/results")
     @PreAuthorize("hasRole('STUDENT')")
