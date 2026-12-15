@@ -199,9 +199,19 @@ class StudentmanagementApplicationTests {
         var original = messages.getAllValues().getFirst();
         var retry = messages.getValue();
         org.junit.jupiter.api.Assertions.assertEquals("offer-test@example.test", retry.email());
-        org.junit.jupiter.api.Assertions.assertFalse(retry.confirmationCode().isBlank());
+        org.junit.jupiter.api.Assertions.assertTrue(retry.confirmationCode().matches("[0-9]{6}"));
         org.junit.jupiter.api.Assertions.assertEquals(original.confirmationCode(), retry.confirmationCode());
         org.junit.jupiter.api.Assertions.assertEquals("director@example.test", record.getDecisionBy());
+
+        String wrongCode = retry.confirmationCode().equals("000000") ? "999999" : "000000";
+        String wrongAttempt = mapper.writeValueAsString(Map.of("confirmationCode", wrongCode));
+        for (int attempt = 0; attempt < 4; attempt++) {
+            mvc.perform(post("/api/admissions/{id}/confirm", id).contentType(MediaType.APPLICATION_JSON).content(wrongAttempt))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/admissions/{id}/confirm", id).contentType(MediaType.APPLICATION_JSON).content(wrongAttempt))
+                .andExpect(status().isTooManyRequests());
+
 
         mvc.perform(get("/api/admissions/email/{email}", retry.email()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.confirmationCode").doesNotExist());

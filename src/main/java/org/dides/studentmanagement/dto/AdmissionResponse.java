@@ -26,6 +26,7 @@ public class AdmissionResponse {
     private String confirmationCode;
     private String applicationAccessToken;
     private Boolean approvalEmailSent;
+    private Boolean approvalSmsSent;
     private String registrationNumber;
     private boolean hasSponsor;
     private boolean agreeTermsOfDides;

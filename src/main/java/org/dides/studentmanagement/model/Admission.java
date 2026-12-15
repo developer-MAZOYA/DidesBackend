@@ -80,8 +80,11 @@ public class Admission {
 
     private LocalDateTime confirmedAt;
 
-    @Column(unique = true)
     private String confirmationCode;
+
+    private int confirmationFailures;
+
+    private LocalDateTime confirmationRetryAt;
 
     private String currentStep = "personal_info";
 

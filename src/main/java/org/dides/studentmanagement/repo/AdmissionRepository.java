@@ -12,6 +12,9 @@ import java.util.Optional;
 @Repository
 public interface AdmissionRepository extends JpaRepository<Admission, Long> {
 
+    @Query(value = "SELECT id FROM admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<Long> lockForConfirmation(@Param("id") Long id);
+
     Optional<Admission> findByApplicationNumber(String applicationNumber);
 
     List<Admission> findByStatus(String status);

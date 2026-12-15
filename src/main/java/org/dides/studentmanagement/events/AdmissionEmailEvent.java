@@ -7,7 +7,8 @@ public record AdmissionEmailEvent(
         String applicationNumber,
         String confirmationCode,
         String reason,
-        String registrationNumber
+        String registrationNumber,
+        String mobileNumber
 ) {
     public enum Type {
         APPROVED,

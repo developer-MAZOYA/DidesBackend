@@ -23,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
+import java.security.SecureRandom;
+import java.util.Locale;
+import org.dides.studentmanagement.service.ConfirmationAttemptException;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +40,8 @@ import org.dides.studentmanagement.enums.QualificationType;
 @Service
 @Transactional
 public class AdmissionServiceImpl implements AdmissionService {
+
+    private static final SecureRandom CONFIRMATION_RANDOM = new SecureRandom();
 
     @Autowired
     private AdmissionRepository admissionRepository;
@@ -538,7 +542,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             String approvedByEmail,
             String reason) {
 
-        Admission admission = findAdmission(admissionId);
+        Admission admission = findForConfirmation(admissionId);
 
         if (admission.getStatus()
                 != AdmissionStatus.SUBMITTED) {
@@ -581,15 +585,17 @@ public class AdmissionServiceImpl implements AdmissionService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public AdmissionEmailEvent approvalEmail(Long admissionId) {
-        Admission admission = findAdmission(admissionId);
+        Admission admission = findForConfirmation(admissionId);
         if (admission.getStatus() != AdmissionStatus.APPROVED
                 || admission.getConfirmationCode() == null || admission.getConfirmationCode().isBlank()) {
             throw new IllegalStateException("An approved offer awaiting confirmation is required");
         }
 
         validateApplicantEmail(admission);
+        if (!admission.getConfirmationCode().matches("[0-9]{6}")) {
+            admission.setConfirmationCode(generateConfirmationCode());
+        }
         return new AdmissionEmailEvent(
                 AdmissionEmailEvent.Type.APPROVED,
                 admission.getPersonalInfo().getEmail(),
@@ -597,7 +603,8 @@ public class AdmissionServiceImpl implements AdmissionService {
                 admission.getApplicationNumber(),
                 admission.getConfirmationCode(),
                 admission.getDecisionReason(),
-                null
+                null,
+                admission.getPersonalInfo().getMobileNumber()
         );
     }
 
@@ -659,6 +666,7 @@ public class AdmissionServiceImpl implements AdmissionService {
                         saved.getApplicationNumber(),
                         null,
                         saved.getDecisionReason(),
+                        null,
                         null
                 )
         );
@@ -679,11 +687,12 @@ public class AdmissionServiceImpl implements AdmissionService {
     // ==========================================
 
     @Override
+    @Transactional(noRollbackFor = ConfirmationAttemptException.class)
     public AdmissionResponse confirmAdmission(
             Long admissionId,
             String confirmationCode, String password) {
 
-        Admission admission = findAdmission(admissionId);
+        Admission admission = findForConfirmation(admissionId);
 
         if (admission.getStatus()
                 != AdmissionStatus.APPROVED) {
@@ -695,23 +704,27 @@ public class AdmissionServiceImpl implements AdmissionService {
             );
         }
 
-        if (confirmationCode == null
-                || confirmationCode.isBlank()) {
-
-            throw new IllegalArgumentException(
-                    "Confirmation code is required"
-            );
+        if (confirmationCode == null || !confirmationCode.matches("[0-9]{6}")) {
+            throw new IllegalArgumentException("Enter a six-digit confirmation code");
         }
 
-        if (admission.getConfirmationCode() == null
-                || !confirmationCode.trim().equalsIgnoreCase(
-                admission.getConfirmationCode()
-        )) {
-
-            throw new IllegalArgumentException(
-                    "Invalid confirmation code"
-            );
+        LocalDateTime now = LocalDateTime.now();
+        if (admission.getConfirmationRetryAt() != null && now.isBefore(admission.getConfirmationRetryAt())) {
+            throw new ConfirmationAttemptException(true);
         }
+        if (admission.getConfirmationRetryAt() != null) {
+            admission.setConfirmationRetryAt(null);
+            admission.setConfirmationFailures(0);
+        }
+        if (!confirmationCode.equals(admission.getConfirmationCode())) {
+            int failures = admission.getConfirmationFailures() + 1;
+            admission.setConfirmationFailures(failures);
+            if (failures >= 5) {
+                admission.setConfirmationRetryAt(now.plusMinutes(15));
+            }
+            throw new ConfirmationAttemptException(failures >= 5);
+        }
+        admission.setConfirmationFailures(0);
 
         validateApplicantEmail(admission);
 
@@ -735,6 +748,7 @@ public class AdmissionServiceImpl implements AdmissionService {
                         saved.getPersonalInfo().getEmail(),
                         getStudentFullName(saved),
                         saved.getApplicationNumber(),
+                        null,
                         null,
                         null,
                         null
@@ -1306,23 +1320,13 @@ public class AdmissionServiceImpl implements AdmissionService {
         return (firstName + " " + lastName).trim();
     }
 
-    // ==========================================
-    // GENERATE CONFIRMATION CODE
-    // Prefix distinguishes admission codes from registration numbers.
-    // ==========================================
-
-    private String generateConfirmationCode() {
-
-        return "DIDES-"
-                + UUID.randomUUID()
-                .toString()
-                .replace("-", "")
-                .toUpperCase(java.util.Locale.ROOT);
+    private Admission findForConfirmation(Long admissionId) {
+        return admissionRepository.lockForConfirmation(admissionId)
+                .flatMap(admissionRepository::findById)
+                .orElseThrow(() -> new EntityNotFoundException("Admission not found"));
     }
 
-    // ==========================================
-    // GENERATE STUDENT REGISTRATION NUMBER
-    // Example: T2026-00042
-    // ==========================================
-
+    private String generateConfirmationCode() {
+        return String.format(Locale.ROOT, "%06d", CONFIRMATION_RANDOM.nextInt(1_000_000));
+    }
 }

@@ -8,6 +8,8 @@ import org.dides.studentmanagement.dto.*;
 import org.dides.studentmanagement.model.*;
 import org.dides.studentmanagement.service.AdmissionService;
 import org.dides.studentmanagement.service.AdmissionEmailService;
+import org.dides.studentmanagement.service.AdmissionSmsService;
+import org.dides.studentmanagement.service.ConfirmationAttemptException;
 import org.dides.studentmanagement.events.AdmissionEmailEvent;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -34,6 +36,7 @@ public class AdmissionController {
 
     private final AdmissionService admissionService;
     private final AdmissionEmailService admissionEmailService;
+    private final AdmissionSmsService admissionSmsService;
     private final org.dides.studentmanagement.service.JWTService jwtService;
 
     // =====================================================
@@ -335,12 +338,17 @@ public class AdmissionController {
                     approvedBy
             );
 
-            // The decision transaction has committed before attempting SMTP delivery.
-            boolean sent = sendApprovalEmail(admissionId, httpRequest);
-            response.setApprovalEmailSent(sent);
-            response.setMessage(sent
-                    ? "Application approved and confirmation email sent."
-                    : "Application approved. The confirmation email could not be sent. The applicant can use their private link, or an administrator can resend the email.");
+            var offer = admissionService.approvalEmail(admissionId);
+            boolean emailSent = deliverApprovalEmail(offer, httpRequest);
+            boolean smsEnabled = admissionSmsService.enabled();
+            boolean smsSent = smsEnabled && deliverApprovalSms(offer);
+            response.setApprovalEmailSent(emailSent);
+            response.setApprovalSmsSent(smsEnabled ? smsSent : null);
+            String delivery = "Application approved. Email " + (emailSent ? "accepted." : "could not be sent.");
+            if (smsEnabled) delivery += smsSent ? " SMS accepted by Beem." : " SMS could not be sent.";
+            if (!emailSent && !smsSent) delivery += " The applicant can use their private confirmation link.";
+            response.setMessage(delivery);
+            httpRequest.setAttribute("audit.detail", delivery);
             return ResponseEntity.ok(response);
 
         } catch (RuntimeException e) {
@@ -405,12 +413,29 @@ public class AdmissionController {
         }
     }
 
-    private boolean sendApprovalEmail(Long admissionId, HttpServletRequest request) {
+    @PostMapping("/{admissionId}/resend-approval-sms")
+    @PreAuthorize("hasRole('ADMIN') and hasAuthority('ADMISSION_APPROVE')")
+    public ResponseEntity<?> resendApprovalSms(@PathVariable Long admissionId, HttpServletRequest request) {
+        if (!admissionSmsService.enabled()) {
+            return error(HttpStatus.SERVICE_UNAVAILABLE, "Admission SMS is not enabled.");
+        }
         try {
-            return deliverApprovalEmail(admissionService.approvalEmail(admissionId), request);
+            boolean accepted = deliverApprovalSms(admissionService.approvalEmail(admissionId));
+            request.setAttribute("audit.detail", accepted ? "Confirmation SMS accepted by Beem" : "Confirmation SMS could not be sent");
+            return accepted ? ResponseEntity.ok(Map.of("message", "Confirmation SMS accepted by Beem."))
+                    : error(HttpStatus.BAD_GATEWAY, "SMS could not be sent. Check the applicant's mobile number and Beem settings.");
         } catch (RuntimeException ex) {
-            log.error("Could not prepare the confirmation email for admission {}", admissionId, ex);
-            request.setAttribute("audit.detail", "Approval saved; confirmation email could not be prepared");
+            return handleException("Resend approval SMS for admission " + admissionId, ex);
+        }
+    }
+
+    private boolean deliverApprovalSms(AdmissionEmailEvent offer) {
+        try {
+            admissionSmsService.send(offer);
+            return true;
+        } catch (RuntimeException ex) {
+            // The provider exception may contain private message or recipient details.
+            log.warn("SMS delivery failed for application {} ({})", offer.applicationNumber(), ex.getClass().getSimpleName());
             return false;
         }
     }
@@ -499,11 +524,11 @@ public class AdmissionController {
             @RequestBody ConfirmAdmissionRequest request) {
 
         if (request.getConfirmationCode() == null ||
-                request.getConfirmationCode().isBlank()) {
+                !request.getConfirmationCode().trim().matches("[0-9]{6}")) {
 
             return error(
                     HttpStatus.BAD_REQUEST,
-                    "Confirmation code is required"
+                    "Enter a six-digit confirmation code."
             );
         }
 
@@ -521,6 +546,8 @@ public class AdmissionController {
 
             return ResponseEntity.ok(response);
 
+        } catch (ConfirmationAttemptException ex) {
+            return error(ex.isThrottled() ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_REQUEST, ex.getMessage());
         } catch (RuntimeException e) {
             return handleException(
                     "Confirm admission " + admissionId,
