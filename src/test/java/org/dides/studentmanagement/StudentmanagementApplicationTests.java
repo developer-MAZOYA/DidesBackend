@@ -503,6 +503,15 @@ class StudentmanagementApplicationTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.progressionStatus").value(marks[1] >= 50 ? "CARRY_OVER" : "SUPPLEMENTARY_REQUIRED"));
         }
+        mvc.perform(get("/api/academic/my-assessments").with(administrator))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/academic/my-assessments").with(studentSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(assessment.getId()))
+                .andExpect(jsonPath("$[0].subjectId").value(subject.getId()))
+                .andExpect(jsonPath("$[0].score").value(20))
+                .andExpect(jsonPath("$[0].academicYear").value(year));
         mvc.perform(put("/api/academic/subject-result/{id}/supplementary", subject.getId()).with(administrator)
                         .param("studentId", student.getId().toString()).param("year", String.valueOf(year)).param("semester", "1")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"percentage\":40}"))

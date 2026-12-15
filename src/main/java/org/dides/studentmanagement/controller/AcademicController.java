@@ -72,6 +72,31 @@ public class AcademicController {
                 student.getCurrentSemester()));
     }
 
+    @GetMapping("/my-assessments")
+    @PreAuthorize("hasRole('STUDENT')")
+    public List<StudentAssessmentView> getMyAssessments(Authentication auth) {
+        return currentStudent(auth).map(student -> {
+            var shown = new java.util.HashSet<Long>();
+            return assessmentResultRepo.findCourseworkForStudent(student.getId()).stream()
+                    .filter(result -> shown.add(result.getAssessment().getId()))
+                    .map(result -> {
+                        var assessment = result.getAssessment();
+                        var subject = assessment.getSubject();
+                        var date = assessment.getDateGiven();
+                        return new StudentAssessmentView(assessment.getId(), subject.getId(), subject.getName(),
+                                subject.getCode(), subject.getCredits(), subject.getYearOfStudy(), subject.getSemester(),
+                                date == null ? null : registration.academicYear(date),
+                                assessment.getName(), assessment.getType(), date, result.getScoreObtained(),
+                                assessment.getMaxScore(), assessment.getWeight());
+                    }).toList();
+        }).orElseGet(List::of);
+    }
+
+    public record StudentAssessmentView(Long id, Long subjectId, String subjectName, String subjectCode,
+                                        int credits, int yearOfStudy, int semester, Integer academicYear,
+                                        String name, String type, java.time.LocalDate date, double score,
+                                        double maxScore, double weight) {}
+
     @GetMapping("/history")
     @PreAuthorize("hasRole('STUDENT')")
     public List<AcademicResultView> getMyHistory(Authentication auth) {
@@ -81,6 +106,8 @@ public class AcademicController {
                                 .thenComparingInt(SubjectResult::getSemester).reversed())
                         .map(result -> new AcademicResultView(
                                 result.getId().toString(),
+                                result.getSubject().getId(),
+                                result.getSubject().getYearOfStudy(),
                                 result.getSubject().getName(),
                                 result.getSubject().getCode(),
                                 result.getFinalScore(),
@@ -95,7 +122,7 @@ public class AcademicController {
     }
 
     public record AcademicResultView(
-            String id, String subjectName, String subjectCode, double finalScore, String grade,
+            String id, Long subjectId, int yearOfStudy, String subjectName, String subjectCode, double finalScore, String grade,
             double gradePoint, int credits, int academicYear, int semester, String progressionStatus,
             Double courseworkPercent, Double examinationPercent, Double supplementaryPercent) {}
 
@@ -119,6 +146,7 @@ public class AcademicController {
                 "cumulativeGpa", academicService.calculateCumulativeGpa(student.getId()),
                 "semester", student.getCurrentSemester(),
                 "year", student.getCurrentYear(),
+                "academicYear", registration.academicYear(),
                 "enrolled", true,
                 "registrationNumber", student.getRegistrationNumber(),
                 "programme", student.getCourse().getCourseName(),

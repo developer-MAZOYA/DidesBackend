@@ -11,4 +11,11 @@ public interface AssessmentResultRepo extends JpaRepository<AssessmentResult, Lo
     List<AssessmentResult> findByStudentIdAndAssessmentSubjectId(Long studentId, Long subjectId);
     Optional<AssessmentResult> findFirstByStudentIdAndAssessmentIdOrderByIdDesc(Long studentId, Long assessmentId);
     List<AssessmentResult> findByAssessmentId(Long assessmentId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select r from AssessmentResult r join fetch r.assessment a join fetch a.subject
+            where r.student.id = :studentId and (a.type is null or upper(a.type) <> 'EXAM')
+            order by r.id desc
+            """)
+    List<AssessmentResult> findCourseworkForStudent(@org.springframework.data.repository.query.Param("studentId") Long studentId);
 }
