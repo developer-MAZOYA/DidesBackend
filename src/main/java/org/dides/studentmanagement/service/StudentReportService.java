@@ -60,7 +60,12 @@ public class StudentReportService {
                     "Academic year", academicYear(year));
             heading(document, "Account summary (TZS)");
             var totals = table(new float[]{3f, 1.2f}, "Description", "Amount");
-            row(totals, 1, "Base fees", amount(finance.baseDue()));
+            if (finance.registrationFee() == null) {
+                row(totals, 1, "Base fees", amount(finance.baseDue()));
+            } else {
+                row(totals, 1, "Registration fee", amount(finance.registrationFee()));
+                row(totals, 1, "Tuition fee", amount(finance.tuitionFee()));
+            }
             row(totals, 1, "Additional charges", amount(finance.amountDue().subtract(finance.baseDue())));
             row(totals, 1, "Total assessed", amount(finance.amountDue()));
             row(totals, 1, "Verified payments", amount(finance.amountPaid()));

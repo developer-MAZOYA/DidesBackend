@@ -50,7 +50,7 @@ public class AnnualRegistrationService {
         return finance != null && finance.completedAt() != null;
     }
 
-    public record Finance(BigDecimal baseDue, BigDecimal amountDue, BigDecimal amountPaid, String reference, OffsetDateTime completedAt) {
+    public record Finance(BigDecimal baseDue, BigDecimal amountDue, BigDecimal amountPaid, String reference, OffsetDateTime completedAt, BigDecimal registrationFee, BigDecimal tuitionFee) {
         public boolean cleared() { return amountPaid.compareTo(amountDue) >= 0; }
     }
 
@@ -64,10 +64,10 @@ public class AnnualRegistrationService {
         return db.query("""
                 SELECT r.amount_due, r.amount_due + COALESCE((SELECT SUM(c.amount) FROM annual_registration_charge c
                 WHERE c.student_id = r.student_id AND c.academic_year = r.academic_year AND c.voided_at IS NULL), 0),
-                r.amount_paid, r.finance_reference, r.completed_at
+                r.amount_paid, r.finance_reference, r.completed_at, r.registration_fee, r.tuition_fee
                 FROM student_annual_registration r WHERE r.student_id = ? AND r.academic_year = ?
                 """, (rs, row) -> new Finance(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getString(4),
-                rs.getObject(5, OffsetDateTime.class)), id, year).stream().findFirst().orElse(null);
+                rs.getObject(5, OffsetDateTime.class), rs.getBigDecimal(6), rs.getBigDecimal(7)), id, year).stream().findFirst().orElse(null);
     }
 
     private Status status(StudentProfile profile, int year, Finance entry) {
@@ -115,10 +115,26 @@ public class AnnualRegistrationService {
         return students.findAll().stream().map(p -> status(p, year, finance(p.getId(), year))).toList();
     }
 
-    public Status recordFinance(Long id, BigDecimal due, BigDecimal paid, String reference, String reviewer) {
+    public Status recordFinance(Long id, BigDecimal due, BigDecimal registrationFee, BigDecimal tuitionFee, BigDecimal paid, String reference, String reviewer) {
         var profile = lock(id);
         int year = academicYear();
         var current = finance(id, year);
+        if (registrationFee != null || tuitionFee != null) {
+            if (!validAmount(registrationFee) || !validAmount(tuitionFee)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter both the registration fee and tuition fee.");
+            }
+            due = registrationFee.add(tuitionFee);
+        } else if (current != null && current.registrationFee() != null) {
+            if (due == null || due.compareTo(current.baseDue()) != 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Change registration and tuition fees separately.");
+            }
+            registrationFee = current.registrationFee();
+            tuitionFee = current.tuitionFee();
+        }
+        if (current != null && current.completedAt() != null && current.registrationFee() != null
+                && (registrationFee.compareTo(current.registrationFee()) != 0 || tuitionFee.compareTo(current.tuitionFee()) != 0)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Registration and tuition fees are fixed after registration.");
+        }
         if (current != null && current.completedAt() != null && due != null && due.compareTo(current.baseDue()) != 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Record additional fees as a separate charge after registration");
         }
@@ -127,13 +143,14 @@ public class AnnualRegistrationService {
         }
         db.update("""
                 INSERT INTO student_annual_registration
-                    (student_id, academic_year, amount_due, amount_paid, finance_reference, reviewed_by)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (student_id, academic_year, amount_due, amount_paid, finance_reference, reviewed_by, registration_fee, tuition_fee)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (student_id, academic_year) DO UPDATE SET
                     amount_due = excluded.amount_due, amount_paid = excluded.amount_paid,
                     finance_reference = excluded.finance_reference, reviewed_by = excluded.reviewed_by,
+                    registration_fee = excluded.registration_fee, tuition_fee = excluded.tuition_fee,
                     reviewed_at = now()
-                """, id, year, due, paid, reference.strip(), reviewer);
+                """, id, year, due, paid, reference.strip(), reviewer, registrationFee, tuitionFee);
         return status(profile, year, finance(id, year));
     }
 

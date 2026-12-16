@@ -65,7 +65,7 @@ public class AnnualRegistrationController {
     @PutMapping("/finance/{studentId}")
     @PreAuthorize("hasAuthority('FINANCE_CLEAR')")
     public Status recordFinance(@PathVariable Long studentId, @RequestBody FinanceInput input, Principal principal) {
-        return registration.recordFinance(studentId, input.amountDue(), input.amountPaid(), input.reference(), principal.getName());
+        return registration.recordFinance(studentId, input.amountDue(), input.registrationFee(), input.tuitionFee(), input.amountPaid(), input.reference(), principal.getName());
     }
 
     @PostMapping("/finance/{studentId}/charges")
@@ -92,5 +92,5 @@ public class AnnualRegistrationController {
 
     public record ChargeInput(String kind, String description, BigDecimal amount) {}
 
-    public record FinanceInput(BigDecimal amountDue, BigDecimal amountPaid, String reference) {}
+    public record FinanceInput(BigDecimal amountDue, BigDecimal amountPaid, String reference, BigDecimal registrationFee, BigDecimal tuitionFee) {}
 }

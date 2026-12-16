@@ -354,8 +354,11 @@ class StudentmanagementApplicationTests {
                 .andExpect(status().isForbidden());
         mvc.perform(put("/api/registration/finance/{id}", student.getId()).with(administrator)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amountDue\":100,\"amountPaid\":100,\"reference\":\"TEST RECEIPT\"}"))
+                        .content("{\"registrationFee\":20,\"tuitionFee\":80,\"amountPaid\":100,\"reference\":\"TEST RECEIPT\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("READY"))
+                .andExpect(jsonPath("$.finance.registrationFee").value(20))
+                .andExpect(jsonPath("$.finance.tuitionFee").value(80))
+                .andExpect(jsonPath("$.finance.amountDue").value(100))
                 .andExpect(jsonPath("$.registrationNumber").doesNotExist());
         mvc.perform(post("/api/registration/me/complete").with(studentSession)).andExpect(status().isConflict());
         mvc.perform(get("/api/registration/me/photo").with(studentSession))
